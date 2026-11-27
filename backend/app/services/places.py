@@ -16,7 +16,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.config import settings
 from app.db.session import SessionLocal
-from app.schemas.place import NearbyPlace, PlaceCategory
+from app.schemas.place import NearbyPlace, PlaceCategory, PlaceSearchType
 
 
 class PlacesUnavailable(Exception):
@@ -39,7 +39,7 @@ class PlacesDatasetEmpty(Exception):
 
 class PlacesProvider(Protocol):
     attribution: str | None
-    async def nearby(self, latitude: float, longitude: float, category: PlaceCategory, radius_m: int) -> list[NearbyPlace]: ...
+    async def nearby(self, latitude: float, longitude: float, category: PlaceCategory, radius_m: int, specific_type: PlaceSearchType | None = None) -> list[NearbyPlace]: ...
 
 
 class PostGISPlacesProvider:
@@ -48,7 +48,9 @@ class PostGISPlacesProvider:
     def __init__(self, session_factory: sessionmaker = SessionLocal):
         self.session_factory = session_factory
 
-    async def nearby(self, latitude: float, longitude: float, category: PlaceCategory, radius_m: int) -> list[NearbyPlace]:
+    async def nearby(self, latitude: float, longitude: float, category: PlaceCategory, radius_m: int, specific_type: PlaceSearchType | None = None) -> list[NearbyPlace]:
+        if specific_type is not None:
+            raise PlacesUnavailable
         import asyncio
 
         return await asyncio.to_thread(self._nearby_sync, self.session_factory, latitude, longitude, category, radius_m)
@@ -99,6 +101,19 @@ OSM_FILTERS: dict[PlaceCategory, tuple[str, ...]] = {
     PlaceCategory.SUPERMERCADO: ('["shop"="supermarket"]',),
 }
 
+OSM_SPECIFIC_FILTERS: dict[PlaceSearchType, tuple[str, ...]] = {
+    PlaceSearchType.HAMBURGER: ('["amenity"~"restaurant|fast_food"]["cuisine"~"burger|hamburger",i]',),
+    PlaceSearchType.BARBECUE: ('["amenity"~"restaurant|fast_food"]["cuisine"~"barbecue|barbeque|bbq|churrasco|grill",i]',),
+    PlaceSearchType.SUSHI: ('["amenity"~"restaurant|fast_food"]["cuisine"~"sushi",i]',),
+    PlaceSearchType.STEAKHOUSE: ('["amenity"="restaurant"]["cuisine"~"steak|steak_house",i]',),
+    PlaceSearchType.JAPANESE: ('["amenity"="restaurant"]["cuisine"~"japanese",i]',),
+    PlaceSearchType.ITALIAN: ('["amenity"="restaurant"]["cuisine"~"italian",i]',),
+    PlaceSearchType.MEXICAN: ('["amenity"="restaurant"]["cuisine"~"mexican",i]',),
+    PlaceSearchType.SEAFOOD: ('["amenity"="restaurant"]["cuisine"~"seafood|fish",i]',),
+    PlaceSearchType.CHICKEN: ('["amenity"~"restaurant|fast_food"]["cuisine"~"chicken",i]',),
+    PlaceSearchType.ICE_CREAM: ('["amenity"="ice_cream"]', '["cuisine"="ice_cream"]'),
+}
+
 
 def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> int:
     earth_radius_m = 6_371_000
@@ -109,8 +124,8 @@ def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> int:
     return round(earth_radius_m * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a)))
 
 
-def build_query(latitude: float, longitude: float, category: PlaceCategory, radius_m: int) -> str:
-    filters = OSM_FILTERS[category]
+def build_query(latitude: float, longitude: float, category: PlaceCategory, radius_m: int, specific_type: PlaceSearchType | None = None) -> str:
+    filters = OSM_SPECIFIC_FILTERS[specific_type] if specific_type is not None else OSM_FILTERS[category]
     selectors = "\n".join(
         f"  nwr(around:{radius_m},{latitude:.7f},{longitude:.7f}){osm_filter};"
         for osm_filter in filters
@@ -171,6 +186,18 @@ GEOAPIFY_CATEGORIES: dict[PlaceCategory, tuple[str, ...]] = {
     PlaceCategory.FARMACIA: ("healthcare.pharmacy",),
     PlaceCategory.SUPERMERCADO: ("commercial.supermarket",),
 }
+GEOAPIFY_SPECIFIC_CATEGORIES: dict[PlaceSearchType, tuple[str, ...]] = {
+    PlaceSearchType.HAMBURGER: ("catering.restaurant.burger", "catering.fast_food.burger"),
+    PlaceSearchType.BARBECUE: ("catering.restaurant.barbecue",),
+    PlaceSearchType.SUSHI: ("catering.restaurant.sushi",),
+    PlaceSearchType.STEAKHOUSE: ("catering.restaurant.steak_house",),
+    PlaceSearchType.JAPANESE: ("catering.restaurant.japanese",),
+    PlaceSearchType.ITALIAN: ("catering.restaurant.italian",),
+    PlaceSearchType.MEXICAN: ("catering.restaurant.mexican",),
+    PlaceSearchType.SEAFOOD: ("catering.restaurant.seafood",),
+    PlaceSearchType.CHICKEN: ("catering.restaurant.chicken",),
+    PlaceSearchType.ICE_CREAM: ("catering.ice_cream", "catering.cafe.ice_cream"),
+}
 
 GEOAPIFY_ENDPOINT = "https://api.geoapify.com/v2/places"
 
@@ -222,13 +249,13 @@ class GeoapifyPlacesProvider:
                 await asyncio.sleep(delay)
             self._last_request = time.monotonic()
 
-    async def nearby(self, latitude: float, longitude: float, category: PlaceCategory, radius_m: int) -> list[NearbyPlace]:
-        if category not in GEOAPIFY_CATEGORIES or not (-90 <= latitude <= 90 and -180 <= longitude <= 180) or not (0 < radius_m <= 5000):
+    async def nearby(self, latitude: float, longitude: float, category: PlaceCategory, radius_m: int, specific_type: PlaceSearchType | None = None) -> list[NearbyPlace]:
+        if category not in GEOAPIFY_CATEGORIES or (specific_type is not None and specific_type not in GEOAPIFY_SPECIFIC_CATEGORIES) or not (-90 <= latitude <= 90 and -180 <= longitude <= 180) or not (0 < radius_m <= 5000):
             raise PlacesUnavailable
         if not settings.geoapify_api_key or not settings.geoapify_api_key.get_secret_value().strip():
             raise PlacesUnavailable
 
-        key = (round(latitude, 6), round(longitude, 6), category.value, radius_m)
+        key = (round(latitude, 6), round(longitude, 6), category.value, specific_type.value if specific_type else None, radius_m)
         now = time.monotonic()
         cached = self._cache.get(key)
         if cached and cached[0] > now:
@@ -239,7 +266,7 @@ class GeoapifyPlacesProvider:
 
         await self._throttle()
         params = {
-            "categories": ",".join(GEOAPIFY_CATEGORIES[category]),
+            "categories": ",".join(GEOAPIFY_SPECIFIC_CATEGORIES[specific_type] if specific_type else GEOAPIFY_CATEGORIES[category]),
             "filter": f"circle:{longitude:.7f},{latitude:.7f},{radius_m}",
             "bias": f"proximity:{longitude:.7f},{latitude:.7f}",
             "limit": 30,
@@ -272,7 +299,7 @@ class GeoapifyPlacesProvider:
             features = payload["features"]
             if not isinstance(features, list):
                 raise ValueError
-            results = self._parse(features, latitude, longitude, category, radius_m)
+            results = self._parse(features, latitude, longitude, category, radius_m, specific_type)
         except (ValueError, TypeError, KeyError, AttributeError):
             raise PlacesUnavailable from None
 
@@ -285,9 +312,9 @@ class GeoapifyPlacesProvider:
         return results
 
     @staticmethod
-    def _parse(features: list, latitude: float, longitude: float, category: PlaceCategory, radius_m: int) -> list[NearbyPlace]:
+    def _parse(features: list, latitude: float, longitude: float, category: PlaceCategory, radius_m: int, specific_type: PlaceSearchType | None = None) -> list[NearbyPlace]:
         results: list[NearbyPlace] = []
-        allowed_categories = set(GEOAPIFY_CATEGORIES[category])
+        allowed_categories = set(GEOAPIFY_SPECIFIC_CATEGORIES[specific_type] if specific_type else GEOAPIFY_CATEGORIES[category])
         for feature in features:
             if not isinstance(feature, dict):
                 continue
@@ -297,7 +324,7 @@ class GeoapifyPlacesProvider:
             categories = categories if isinstance(categories, list) else []
             returned_categories = {item for item in categories if isinstance(item, str)}
             matches_category = bool(allowed_categories & returned_categories)
-            if category in {PlaceCategory.RESTAURANTE, PlaceCategory.CAFETERIA}:
+            if specific_type is None and category in {PlaceCategory.RESTAURANTE, PlaceCategory.CAFETERIA}:
                 parent = next(iter(allowed_categories))
                 matches_category = matches_category or any(item.startswith(f"{parent}.") for item in returned_categories)
             if not matches_category:
@@ -354,8 +381,8 @@ class OverpassPlacesProvider:
                 await asyncio.sleep(delay)
             self._last_request = time.monotonic()
 
-    async def nearby(self, latitude: float, longitude: float, category: PlaceCategory, radius_m: int) -> list[NearbyPlace]:
-        key = (round(latitude, 6), round(longitude, 6), category.value, radius_m)
+    async def nearby(self, latitude: float, longitude: float, category: PlaceCategory, radius_m: int, specific_type: PlaceSearchType | None = None) -> list[NearbyPlace]:
+        key = (round(latitude, 6), round(longitude, 6), category.value, specific_type.value if specific_type else None, radius_m)
         now = time.monotonic()
         cached = self._cache.get(key)
         if cached and cached[0] > now:
@@ -365,7 +392,7 @@ class OverpassPlacesProvider:
             self._cache.pop(key, None)
 
         await self._throttle()
-        query = build_query(latitude, longitude, category, radius_m)
+        query = build_query(latitude, longitude, category, radius_m, specific_type)
         deadline = time.monotonic() + settings.places_timeout_seconds
         try:
             async with httpx.AsyncClient(timeout=settings.places_timeout_seconds) as client:

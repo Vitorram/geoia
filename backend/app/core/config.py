@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     postgres_user: str = "geoia"
     postgres_password: str = "change-me"
     postgres_db: str = "geoia"
+    initial_admin_email: str = "ada@example.com"
+    initial_admin_password: SecretStr
     db_host: str = "localhost"
     db_port: int = Field(default=5432, validation_alias="POSTGRES_PORT")
     postgres_test_user: str | None = None
@@ -25,6 +27,7 @@ class Settings(BaseSettings):
     geocoding_min_interval_seconds: float = Field(default=1.1, ge=1.0, le=60)
     places_provider: str = Field(default="overpass", pattern="^(overpass|postgis|geoapify)$")
     geoapify_api_key: SecretStr | None = None
+    google_places_api_key: SecretStr | None = None
     overpass_endpoint: str = Field(default="https://overpass-api.de/api/interpreter", min_length=20, max_length=300)
     overpass_query_timeout_seconds: int = Field(default=12, ge=1, le=25)
     places_timeout_seconds: float = Field(default=20.0, gt=0, le=30)

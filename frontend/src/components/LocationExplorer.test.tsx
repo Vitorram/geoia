@@ -149,6 +149,7 @@ describe('Explorar localização', () => {
     const firstCard = screen.getByRole('button', { name: 'Selecionar Pizzaria da Praca no mapa' })
     expect(firstCard).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getAllByTestId('marker')[1]).toHaveAttribute('data-icon-class', 'nearby-marker nearby-marker-active')
+    await user.click(screen.getAllByText('Detalhes e fotos')[0])
     const details = screen.getByRole('region', { name: 'Detalhes de Pizzaria da Praca' })
     const gallery = within(details).getByRole('group', { name: 'Galeria de fotos de Pizzaria da Praca' })
     expect(within(gallery).getAllByRole('button')).toHaveLength(2)
@@ -159,7 +160,8 @@ describe('Explorar localização', () => {
     expect(within(details).getAllByText(/CC BY-SA 4.0/)).toHaveLength(2)
 
     const secondCard = screen.getByRole('button', { name: 'Selecionar Pizzaria sem fotos no mapa' })
-    await user.click(screen.getAllByRole('button', { name: /ver no mapa/i })[1])
+    await user.click(secondCard)
+    await user.click(screen.getAllByText('Detalhes e fotos')[1])
     expect(secondCard).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getAllByTestId('marker')[2]).toHaveAttribute('data-icon-class', 'nearby-marker nearby-marker-active')
     expect(screen.getAllByRole('img', { name: /sem foto verificada.*pizzaria/i })).toHaveLength(2)

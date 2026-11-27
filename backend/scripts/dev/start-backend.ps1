@@ -117,6 +117,16 @@ try {
         return
     }
 
+    Write-Host "Aplicando migrações do banco..."
+    & $python -m alembic upgrade head
+    if ($LASTEXITCODE -ne 0) {
+        throw "A aplicação das migrações falhou (código $LASTEXITCODE). Uvicorn não foi iniciado."
+    }
+    & $python scripts/dev/ensure_initial_admin.py
+    if ($LASTEXITCODE -ne 0) {
+        throw "A inicialização do administrador falhou (código $LASTEXITCODE). Uvicorn não foi iniciado."
+    }
+
     Write-Host "Iniciando FastAPI em http://127.0.0.1:$Port. Use Ctrl+C nesta janela para encerrar."
     & $python -m uvicorn --env-file $envFile app.main:app --reload --host 127.0.0.1 --port $Port --reload-dir $backendRoot
     if ($LASTEXITCODE -ne 0) {

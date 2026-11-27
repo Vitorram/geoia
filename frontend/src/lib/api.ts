@@ -36,6 +36,16 @@ export interface NearbyPlace {
   longitude: number
   distance_m: number
   address: string | null
+  photos?: PlacePhoto[]
+}
+
+export interface PlacePhoto {
+  url: string
+  attribution: string
+  author_attributions?: { name: string; url?: string | null }[]
+  google_maps_url?: string | null
+  source: 'google_places' | 'official_business' | 'wikimedia_commons'
+  verified: true
 }
 
 export interface NearbyPlacesResponse {
@@ -43,11 +53,21 @@ export interface NearbyPlacesResponse {
   attribution?: string | null
 }
 
+export type RouteMode = 'driving' | 'walking' | 'cycling'
+
+export interface PlaceRoute {
+  distance_m: number
+  duration_s: number
+  coordinates: [number, number][]
+  attribution: string
+}
+
 export interface AISearchResult {
   interpretation: { intent: 'find_places' | 'clarify'; category: PlaceCategory | null; radius_m: number; needs_location: boolean }
   results: NearbyPlace[]
   message: string
   attribution?: string | null
+  search_label?: string | null
 }
 
 interface LoginResponse {
@@ -195,6 +215,22 @@ export const authApi = {
     const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude), category, radius_m: String(radius_m) })
     return request<NearbyPlacesResponse>(`/v1/places/nearby?${params}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
+    })
+  },
+
+  placePhotos(place: Pick<NearbyPlace, 'name' | 'address' | 'latitude' | 'longitude'>, accessToken: string) {
+    return request<{ photos: PlacePhoto[] }>('/v1/places/photos', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ name: place.name, address: place.address, latitude: place.latitude, longitude: place.longitude }),
+    })
+  },
+
+  route(origin: { latitude: number; longitude: number }, destination: { latitude: number; longitude: number }, mode: RouteMode, accessToken: string) {
+    return request<PlaceRoute>('/v1/places/route', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ origin, destination, mode }),
     })
   },
 

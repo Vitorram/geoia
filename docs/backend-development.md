@@ -8,6 +8,8 @@
 
 O backend carrega o `.env` da raiz pelo argumento explícito `--env-file` do Uvicorn. O Pydantic também declara `env_file="../.env"`; por isso o script inicia o Uvicorn com o diretório de trabalho em `backend`. Variáveis já presentes no ambiente têm precedência, mas o script interrompe a inicialização se encontrar valores conflitantes com o `.env`, sem imprimir os valores.
 
+Ao iniciar, o script aplica as migrações pendentes e garante a conta admin `Ada Lovelace` (`ada@example.com`). A senha vem de `INITIAL_ADMIN_PASSWORD` no `.env` e, no exemplo, é `UmaSenhaForte!123`; altere-a antes de usar em ambientes compartilhados. Reiniciar não redefine a senha de uma conta Ada já existente.
+
 ## Iniciar
 
 Abra o PowerShell na raiz do repositório. Inicie o banco, se ainda não estiver ativo:

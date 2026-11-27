@@ -1,4 +1,6 @@
 import json
+import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -6,7 +8,7 @@ from pydantic import ValidationError
 
 from app.core.config import settings
 from app.schemas.ai_search import AIInterpretation
-from app.schemas.place import PlaceCategory
+from app.schemas.place import PlaceCategory, PlaceSearchType
 
 
 class AIUnavailable(Exception):
@@ -20,6 +22,72 @@ class AIProviderTimeout(Exception):
 class AIInvalidOutput(Exception):
     def __init__(self, diagnostic: "StructuredOutputDiagnostic | None" = None) -> None:
         self.diagnostic = diagnostic
+
+
+@dataclass(frozen=True)
+class ExplicitPlaceSearch:
+    category: PlaceCategory
+    specific_type: PlaceSearchType
+    label: str
+
+
+_SPECIFIC_SEARCH_RULES: tuple[tuple[PlaceSearchType, PlaceCategory, str, tuple[str, ...]], ...] = (
+    (PlaceSearchType.BARBECUE, PlaceCategory.RESTAURANTE, "Churrascaria", ("churrascaria", "churrascarias", "churrasco", "churrasqueria", "rodizio de carne")),
+    (PlaceSearchType.HAMBURGER, PlaceCategory.RESTAURANTE, "Hamburgueria", ("hamburgueria", "hamburguerias", "hamburguer", "hamburgueres", "hamburger", "hamburgers", "burger", "burguer")),
+    (PlaceSearchType.SUSHI, PlaceCategory.RESTAURANTE, "Sushi", ("sushi", "sushi bar")),
+    (PlaceSearchType.STEAKHOUSE, PlaceCategory.RESTAURANTE, "Steakhouse", ("steakhouse", "steak house")),
+    (PlaceSearchType.JAPANESE, PlaceCategory.RESTAURANTE, "Comida japonesa", ("comida japonesa", "restaurante japones", "culinaria japonesa")),
+    (PlaceSearchType.ITALIAN, PlaceCategory.RESTAURANTE, "Comida italiana", ("comida italiana", "restaurante italiano", "culinaria italiana")),
+    (PlaceSearchType.MEXICAN, PlaceCategory.RESTAURANTE, "Comida mexicana", ("comida mexicana", "restaurante mexicano", "culinaria mexicana")),
+    (PlaceSearchType.SEAFOOD, PlaceCategory.RESTAURANTE, "Frutos do mar", ("frutos do mar", "restaurante de peixe", "peixes e frutos do mar", "seafood")),
+    (PlaceSearchType.CHICKEN, PlaceCategory.RESTAURANTE, "Frango", ("frango frito", "restaurante de frango", "frango assado")),
+    (PlaceSearchType.ICE_CREAM, PlaceCategory.CAFETERIA, "Sorveteria", ("sorveteria", "sorvete", "gelateria")),
+)
+
+
+def _normalize_search_text(value: str) -> str:
+    normalized = unicodedata.normalize("NFKD", value.casefold())
+    without_marks = "".join(char for char in normalized if not unicodedata.combining(char))
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", without_marks).split())
+
+
+def _contains_phrase(normalized_text: str, phrase: str) -> bool:
+    return re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", normalized_text) is not None
+
+
+def resolve_explicit_place_search(message: str) -> ExplicitPlaceSearch | None:
+    """Resolve named venue/cuisine types before a model can collapse them into 'pizzaria'."""
+    normalized = _normalize_search_text(message)
+    for specific_type, category, label, aliases in _SPECIFIC_SEARCH_RULES:
+        if any(_contains_phrase(normalized, alias) for alias in aliases):
+            return ExplicitPlaceSearch(category, specific_type, label)
+    return None
+
+
+def resolve_explicit_category(message: str) -> PlaceCategory | None:
+    """Keep explicit broad requests broad and never turn 'restaurant' into 'pizzaria'."""
+    normalized = _normalize_search_text(message)
+    rules = (
+        (PlaceCategory.PIZZARIA, ("pizzaria", "pizzarias", "pizza", "pizzas")),
+        (PlaceCategory.RESTAURANTE, ("restaurante", "restaurantes", "restaurant", "restaurants")),
+        (PlaceCategory.CAFETERIA, ("cafeteria", "cafe", "coffee shop")),
+        (PlaceCategory.FARMACIA, ("farmacia", "drogaria")),
+        (PlaceCategory.SUPERMERCADO, ("supermercado", "supermercados", "mercado")),
+    )
+    for category, aliases in rules:
+        if any(_contains_phrase(normalized, alias) for alias in aliases):
+            return category
+    return None
+
+
+def explicit_radius_m(message: str, default: int = 3000) -> int:
+    normalized = _normalize_search_text(message)
+    match = re.search(r"(?<![a-z0-9])(\d+(?:[.,]\d+)?)\s*(km|quilometros?|m|metros?)(?![a-z])", normalized)
+    if not match:
+        return default
+    amount = float(match.group(1).replace(",", "."))
+    meters = amount * (1000 if match.group(2) in {"km", "quilometro", "quilometros"} else 1)
+    return max(100, min(5000, round(meters)))
 
 
 @dataclass(frozen=True)
@@ -179,7 +247,7 @@ class LiteLLMProvider:
                 "api_key": settings.ai_api_key.get_secret_value() if settings.ai_api_key else None,
                 "timeout": settings.ai_ollama_timeout_seconds if is_ollama_chat else settings.ai_timeout_seconds,
                 "num_retries": 0,
-                "max_tokens": 192 if is_qwen3 else settings.ai_max_tokens,
+                "max_tokens": 96 if is_qwen3 else settings.ai_max_tokens,
                 "response_format": (
                     {
                         "type": "json_schema",
@@ -198,6 +266,8 @@ class LiteLLMProvider:
             }
             if is_qwen3:
                 request_options["temperature"] = 0.1
+                # LiteLLM maps "none" to Ollama's native think=false request field.
+                request_options["reasoning_effort"] = "none"
             response = await acompletion(**request_options)
             choice = response.choices[0]
             message = choice.message

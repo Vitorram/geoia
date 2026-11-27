@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { MapContainer, Marker, Popup, ScaleControl, TileLayer, Tooltip, ZoomControl, useMap } from 'react-leaflet'
+import { MapContainer, Marker, Polyline, Popup, ScaleControl, TileLayer, Tooltip, ZoomControl, useMap } from 'react-leaflet'
 import L from 'leaflet'
-import { LoaderCircle, MapPin, Search, LocateFixed, Store, Sparkles, Pizza, Utensils, Coffee, Pill, ShoppingBasket, MapPinned, Maximize2 } from 'lucide-react'
+import { LoaderCircle, MapPin, Search, LocateFixed, Store, Sparkles, Pizza, Utensils, Coffee, Pill, ShoppingBasket, MapPinned, Maximize2, Navigation } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
-import type { GeocodeResult, NearbyPlace, PlaceCategory } from '../lib/api'
+import type { GeocodeResult, NearbyPlace, PlaceCategory, PlaceRoute, RouteMode } from '../lib/api'
 import { useSelectedLocation } from '../locations/LocationContext'
 import { useLocation } from 'react-router-dom'
 
@@ -13,16 +13,24 @@ function formatDistance(distance: number) {
   return distance < 1000 ? `${distance} m` : `${(distance / 1000).toFixed(1)} km`
 }
 
-type MapCameraMode = 'reference' | 'results' | 'place'
+function formatRouteDuration(seconds: number) {
+  const minutes = Math.round(seconds / 60)
+  return minutes < 1 ? 'menos de 1 min' : `${minutes} min`
+}
+
+const routeModeLabels: Record<RouteMode, string> = { driving: 'de carro', walking: 'a pÃ©', cycling: 'de bicicleta' }
+
+type MapCameraMode = 'reference' | 'results' | 'place' | 'route'
 interface MapCameraActions {
   fitResults: () => void
   focusReference: () => void
 }
 
-function MapCamera({ selected, places, activePlace, mode, onReady }: {
+function MapCamera({ selected, places, activePlace, route, mode, onReady }: {
   selected: { latitude: number; longitude: number }
   places: NearbyPlace[]
   activePlace?: NearbyPlace
+  route?: PlaceRoute | null
   mode: MapCameraMode
   onReady: (actions: MapCameraActions) => void
 }) {
@@ -44,6 +52,14 @@ function MapCamera({ selected, places, activePlace, mode, onReady }: {
 
   useEffect(() => onReady({ fitResults, focusReference }), [onReady, fitResults, focusReference])
   useEffect(() => {
+    if (mode === 'route' && route) {
+      const points: [number, number][] = [
+        [selected.latitude, selected.longitude],
+        ...route.coordinates.map(([longitude, latitude]) => [latitude, longitude] as [number, number]),
+      ]
+      map.flyToBounds(L.latLngBounds(points), { padding: [60, 60], maxZoom: 17, animate: true, duration: 0.7 })
+      return
+    }
     if (mode === 'place' && activePlace) {
       map.flyTo([activePlace.latitude, activePlace.longitude], 16, { animate: true, duration: 0.65 })
       return
@@ -53,7 +69,7 @@ function MapCamera({ selected, places, activePlace, mode, onReady }: {
       return
     }
     fitResults()
-  }, [map, focusReference, fitResults, places.length, mode, activePlace?.osm_id])
+  }, [map, focusReference, fitResults, places.length, mode, activePlace?.osm_id, route, selected.latitude, selected.longitude])
   return null
 }
 
@@ -77,6 +93,8 @@ interface VerifiedPlacePhoto {
   alt?: string
   attribution: string
   license?: string
+  author_attributions?: { name: string; url?: string | null }[]
+  google_maps_url?: string | null
   source: VerifiedPhotoSource
   verified: true
 }
@@ -136,9 +154,23 @@ function PlaceMedia({ photo, category, alt, size = 'compact' }: {
 }
 
 function PlaceDetails({ place }: { place: NearbyPlace }) {
-  const photos = verifiedPhotos(place)
+  const { placePhotos } = useAuth()
+  const [photos, setPhotos] = useState(verifiedPhotos(place))
+  const [loadingPhotos, setLoadingPhotos] = useState(false)
   const [activePhoto, setActivePhoto] = useState(0)
-  useEffect(() => setActivePhoto(0), [place.osm_id])
+  useEffect(() => {
+    let current = true
+    const existingPhotos = verifiedPhotos(place)
+    setPhotos(existingPhotos)
+    setActivePhoto(0)
+    if (existingPhotos.length || !place.name?.trim()) return () => { current = false }
+    setLoadingPhotos(true)
+    void placePhotos(place)
+      .then(found => { if (current) setPhotos(verifiedPhotos({ ...place, photos: found })) })
+      .catch(() => { if (current) setPhotos([]) })
+      .finally(() => { if (current) setLoadingPhotos(false) })
+    return () => { current = false }
+  }, [place.osm_id, place.name, place.address, place.latitude, place.longitude, placePhotos])
   const title = place.name || 'Estabelecimento sem nome'
   const currentPhoto = photos[activePhoto]
 
@@ -151,6 +183,9 @@ function PlaceDetails({ place }: { place: NearbyPlace }) {
     <div className="place-detail-meta">
       <span>{categoryLabel(place.category)}</span>
       {place.address && <span>{place.address}</span>}
+      {currentPhoto && <span>CrÃ©dito: {currentPhoto.author_attributions?.length ? currentPhoto.author_attributions.map((author, index) => <span key={`${author.name}-${index}`}>{index > 0 && ', '}{author.url ? <a href={author.url} target="_blank" rel="noreferrer">{author.name}</a> : author.name}</span>) : currentPhoto.attribution}{currentPhoto.license ? ` Â· ${currentPhoto.license}` : ''}{currentPhoto.google_maps_url && <> Â· <a href={currentPhoto.google_maps_url} target="_blank" rel="noreferrer">Ver no Google Maps</a></>}</span>}
+      {loadingPhotos && <span role="status">Buscando fotos...</span>}
+      {!loadingPhotos && photos.length === 0 && <span>Foto indisponÃ­vel para este local.</span>}
       {currentPhoto && <span>Crédito: {currentPhoto.attribution}{currentPhoto.license ? ` · ${currentPhoto.license}` : ''}</span>}
     </div>
     {photos.length > 1 && <div className="place-gallery-strip" role="group" aria-label={`Galeria de fotos de ${title}`}>
@@ -173,7 +208,7 @@ function gpsError(error: GeolocationPositionError) {
 }
 
 export function LocationExplorer() {
-  const { searchLocations, searchNearby, aiSearch } = useAuth()
+  const { searchLocations, searchNearby, aiSearch, route: calculateRoute } = useAuth()
   const { selectedLocation: selected, setSelectedLocation: setSelected } = useSelectedLocation()
   const route = useLocation()
   const [query, setQuery] = useState('')
@@ -183,10 +218,16 @@ export function LocationExplorer() {
   const [category, setCategory] = useState<PlaceCategory>('pizzaria')
   const [radius, setRadius] = useState(3000)
   const [places, setPlaces] = useState<NearbyPlace[]>([])
+  const [placesSearchLabel, setPlacesSearchLabel] = useState<string | null>(null)
   const [placesAttribution, setPlacesAttribution] = useState<string | null>(null)
   const [placesError, setPlacesError] = useState('')
   const [placesLoading, setPlacesLoading] = useState(false)
   const [activePlaceId, setActivePlaceId] = useState<string | null>(null)
+  const [openPlaceDetailsId, setOpenPlaceDetailsId] = useState<string | null>(null)
+  const [routeMode, setRouteMode] = useState<RouteMode>('driving')
+  const [selectedRoute, setSelectedRoute] = useState<{ placeId: string; route: PlaceRoute } | null>(null)
+  const [routingPlaceId, setRoutingPlaceId] = useState<string | null>(null)
+  const [routeError, setRouteError] = useState('')
   const [mapCameraMode, setMapCameraMode] = useState<MapCameraMode>('reference')
   const [mapActions, setMapActions] = useState<MapCameraActions | null>(null)
   const [aiPrompt, setAiPrompt] = useState('')
@@ -198,6 +239,7 @@ export function LocationExplorer() {
   const activePlace = mapPlaces.find(place => place.osm_id === activePlaceId)
   const handleMapReady = useCallback((actions: MapCameraActions) => setMapActions(actions), [])
   const selectPlaceOnMap = (placeId: string) => {
+    if (selectedRoute?.placeId !== placeId) setSelectedRoute(null)
     setActivePlaceId(placeId)
     setMapCameraMode('place')
   }
@@ -210,6 +252,28 @@ export function LocationExplorer() {
     setActivePlaceId(null)
     setMapCameraMode('reference')
     mapActions?.focusReference()
+  }
+
+  const traceRoute = async (place: NearbyPlace) => {
+    if (!selected) return
+    setRouteError('')
+    setRoutingPlaceId(place.osm_id)
+    setSelectedRoute(null)
+    setActivePlaceId(place.osm_id)
+    try {
+      const routeResult = await calculateRoute(
+        { latitude: selected.latitude, longitude: selected.longitude },
+        { latitude: place.latitude, longitude: place.longitude },
+        routeMode,
+      )
+      setSelectedRoute({ placeId: place.osm_id, route: routeResult })
+      setMapCameraMode('route')
+    } catch (cause) {
+      setRouteError(cause instanceof Error ? cause.message : 'NÃ£o foi possÃ­vel calcular a rota.')
+      setMapCameraMode('place')
+    } finally {
+      setRoutingPlaceId(null)
+    }
   }
 
   useEffect(() => {
@@ -225,12 +289,14 @@ export function LocationExplorer() {
 
   const runAiSearch = async (event: FormEvent) => {
     event.preventDefault(); setAiError(''); setAiMessage('')
+    setSelectedRoute(null); setRouteError('')
     if (!aiPrompt.trim()) { setAiError('Escreva o que deseja encontrar.'); return }
     setAiLoading(true)
     try {
       const response = await aiSearch(aiPrompt.trim(), selected ? { latitude: selected.latitude, longitude: selected.longitude } : null)
       setAiMessage(response.message)
       setPlaces(response.results); setActivePlaceId(null)
+      setPlacesSearchLabel(response.search_label ?? null)
       setMapCameraMode(response.results.length ? 'results' : 'reference')
       setPlacesAttribution(response.attribution ?? null)
       if (response.interpretation.category) setCategory(response.interpretation.category)
@@ -278,13 +344,16 @@ export function LocationExplorer() {
     event.preventDefault()
     setPlacesError('')
     setPlaces([])
+    setPlacesSearchLabel(null)
     setPlacesAttribution(null)
+    setSelectedRoute(null); setRouteError('')
     setActivePlaceId(null)
     if (!selected) { setPlacesError('Escolha ou pesquise uma localização de referência primeiro.'); return }
     setPlacesLoading(true)
     try {
       const found = await searchNearby(selected.latitude, selected.longitude, category, radius)
       setPlaces(found.results)
+      setPlacesSearchLabel(null)
       setMapCameraMode(found.results.length ? 'results' : 'reference')
       setPlacesAttribution(found.attribution ?? null)
       if (!found.results.length) setPlacesError('Nenhum estabelecimento encontrado nesta categoria e raio.')
@@ -324,11 +393,13 @@ export function LocationExplorer() {
       <div className="mb-4"><h3 id="nearby-title" className="flex items-center gap-2 text-base font-semibold text-[#252620]"><Store size={17} className="text-[#829F34]"/>Encontrar lugares próximos</h3><p className="mt-1 text-xs text-[#77796f]">Busque estabelecimentos mapeados perto da localização selecionada.</p></div>
       <form onSubmit={findNearby} className="nearby-form">
         <div className="nearby-field nearby-category-field"><span>Escolha um tipo</span><div className="category-chips" role="group" aria-label="Categoria de estabelecimento">{categories.map(item=><button key={item.value} type="button" aria-pressed={category===item.value} onClick={()=>setCategory(item.value)} className={`category-chip${category===item.value?' category-chip-active':''}`}>{item.label}</button>)}</div></div>
+        <label className="nearby-field route-mode-field"><span>Como vai?</span><select value={routeMode} onChange={event=>{setRouteMode(event.target.value as RouteMode);setSelectedRoute(null);setMapCameraMode('place')}}><option value="driving">De carro</option><option value="walking">A pÃ©</option><option value="cycling">De bicicleta</option></select></label>
         <label className="nearby-field"><span>Distância</span><select value={radius} onChange={event=>setRadius(Number(event.target.value))}><option value={1000}>1 km</option><option value={2000}>2 km</option><option value={3000}>3 km</option><option value={5000}>5 km</option></select></label>
         <button className="button-primary nearby-submit" type="submit" disabled={placesLoading || !selected}>{placesLoading ? <LoaderCircle className="animate-spin" size={17}/> : <Search size={17}/>} Buscar lugares</button>
       </form>
       {!selected && <p className="mt-3 text-xs text-[#85867e]">Selecione uma localização acima para habilitar a busca.</p>}
       {placesError && <p role="alert" className="form-alert mt-4">{placesError}</p>}
+      {routeError && <p role="alert" className="form-alert mt-4">{routeError}</p>}
     </section>
     {selected && <div id="selected-location-map" className={`places-map-layout mt-5${places.length ? ' places-map-layout--results' : ''}`}>
       {places.length > 0 && <aside className="places-results-panel" aria-label="Resultados de estabelecimentos">
@@ -337,48 +408,60 @@ export function LocationExplorer() {
             <p className="places-results-eyebrow">Perto de você</p>
             <h3>Resultados <span>{places.length}</span></h3>
           </div>
-          <span className="places-category-tag">{categories.find(item=>item.value===places[0].category)?.label}</span>
+          <span className="places-category-tag">{placesSearchLabel ?? categories.find(item=>item.value===places[0].category)?.label}</span>
         </div>
         <ul className="places-result-list" aria-label="Estabelecimentos próximos">
           {places.map(place=><li key={place.osm_id}>
             <article className={`places-result-card${activePlaceId===place.osm_id?' places-result-card-active':''}`}>
               <button type="button" aria-pressed={activePlaceId===place.osm_id} aria-label={`Selecionar ${place.name || 'estabelecimento sem nome'} no mapa`} className="places-result-select" onClick={()=>selectPlaceOnMap(place.osm_id)}>
-                <PlaceMedia photo={verifiedPhotos(place)[0]} category={place.category} alt={`Foto de ${place.name || 'estabelecimento'}`} size="compact"/>
+                <PlaceMedia photo={verifiedPhotos(place)[0]} category={place.category} alt={`Foto de ${place.name || 'estabelecimento'}`} size="thumb"/>
                 <span className="places-result-copy">
                   <span className="places-result-topline"><span className="places-result-name">{place.name || 'Estabelecimento sem nome'}</span><span className="places-result-distance">{formatDistance(place.distance_m)}</span></span>
-                  <span className="places-result-category"><CategorySymbol category={place.category} size={14}/>{categoryLabel(place.category)}</span>
+                  <span className="places-result-category"><CategorySymbol category={place.category} size={14}/>{placesSearchLabel ?? categoryLabel(place.category)}</span>
                   {place.address && <span className="places-result-address">{place.address}</span>}
+                  <span className="places-result-map-action"><MapPinned size={13} aria-hidden="true"/>Ver no mapa</span>
                 </span>
               </button>
-              <button type="button" className="places-map-focus-button" onClick={()=>selectPlaceOnMap(place.osm_id)}><MapPinned size={14} aria-hidden="true"/> Ver no mapa</button>
+              <div className="place-route-control">
+                <button type="button" className="place-route-button" disabled={!selected || routingPlaceId !== null} onClick={()=>void traceRoute(place)}>
+                  {routingPlaceId===place.osm_id ? <LoaderCircle size={14} className="animate-spin"/> : <Navigation size={14}/>}
+                  {routingPlaceId===place.osm_id ? 'Calculando rota...' : 'TraÃ§ar rota'}
+                </button>
+                {selectedRoute?.placeId===place.osm_id && <span className="place-route-summary" role="status">{formatRouteDuration(selectedRoute.route.duration_s)} {routeModeLabels[routeMode]} Â· {formatDistance(Math.round(selectedRoute.route.distance_m))}</span>}
+              </div>
+              <details className="place-details-disclosure" name="place-details" onToggle={event=>setOpenPlaceDetailsId(event.currentTarget.open ? place.osm_id : null)}>
+                <summary>Detalhes e fotos</summary>
+                {openPlaceDetailsId===place.osm_id && <PlaceDetails key={place.osm_id} place={place}/>}
+              </details>
             </article>
           </li>)}
         </ul>
-        {activePlace && <PlaceDetails key={activePlace.osm_id} place={activePlace}/>}
         {placesAttribution && <p className="places-attribution">Dados: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></p>}
       </aside>}
       <div className="geo-map places-map">
         <MapContainer center={[selected.latitude,selected.longitude]} zoom={14} minZoom={3} maxZoom={19} zoomControl={false} scrollWheelZoom className="h-full min-h-[360px] w-full sm:min-h-[440px]" aria-label="Mapa da localização selecionada">
           <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"/>
           <ZoomControl position="bottomright"/><ScaleControl position="bottomleft" metric imperial={false}/>
-          <MapCamera selected={selected} places={mapPlaces} activePlace={activePlace} mode={mapCameraMode} onReady={handleMapReady}/>
+          <MapCamera selected={selected} places={mapPlaces} activePlace={activePlace} route={selectedRoute?.route} mode={mapCameraMode} onReady={handleMapReady}/>
           <Marker position={[selected.latitude,selected.longitude]} icon={referenceIcon}><Popup><strong>{selected.name}</strong><br/>{selected.formatted_address || 'Localização de referência'}</Popup></Marker>
           {mapPlaces.map(place=><Marker key={place.osm_id} position={[place.latitude,place.longitude]} icon={placeIcon(activePlaceId===place.osm_id)} eventHandlers={{click:()=>selectPlaceOnMap(place.osm_id)}}>
             <Tooltip direction="top" offset={[0,-12]} permanent={activePlaceId===place.osm_id}>{place.name || categoryLabel(place.category)}</Tooltip>
             <Popup><div className="map-marker-popup"><strong>{place.name || 'Estabelecimento sem nome'}</strong><span>{categoryLabel(place.category)} · {formatDistance(place.distance_m)}</span>{place.address && <small>{place.address}</small>}</div></Popup>
           </Marker>)}
+          {mapCameraMode==='route' && selectedRoute && <Polyline positions={selectedRoute.route.coordinates.map(([longitude,latitude])=>[latitude,longitude] as [number,number])} pathOptions={{color:'#526f27',weight:6,opacity:.88,lineCap:'round',lineJoin:'round'}}/>}
         </MapContainer>
         <div className="map-context-badge" aria-live="polite"><MapPin size={14} aria-hidden="true"/><span>{activePlace?.name || selected.name}</span>{places.length > 0 && <small>{places.length} {places.length === 1 ? 'local' : 'locais'}</small>}</div>
+        {mapCameraMode==='route' && selectedRoute && <div className="route-map-attribution">{selectedRoute.route.attribution}</div>}
         <div className="map-action-toolbar" role="group" aria-label="Controles de enquadramento do mapa">
           <button type="button" onClick={showAllMapResults} disabled={places.length === 0} aria-label="Enquadrar todos os locais" title="Enquadrar todos os locais"><Maximize2 size={15} aria-hidden="true"/><span>Todos</span></button>
           <button type="button" onClick={focusReferenceOnMap} aria-label="Voltar à localização de referência" title="Voltar à localização de referência"><LocateFixed size={15} aria-hidden="true"/><span>Referência</span></button>
         </div>
       </div>
-      <div className="selected-place-card rounded-2xl border border-[#e7e8e1] bg-white p-4 sm:p-5">
+      {places.length === 0 && <div className="selected-place-card rounded-2xl border border-[#e7e8e1] bg-white p-4 sm:p-5">
         <div className="flex items-center gap-2 text-sm font-semibold text-[#252620]"><MapPin size={17} className="text-[#829F34]"/>{selected.name}</div>
         <p className="mt-3 text-xs leading-5 text-[#77796f]">{selected.formatted_address || 'Endereço não geocodificado para esta posição.'}</p>
         <dl className="mt-5 space-y-2 text-xs text-[#55574e]"><div className="flex justify-between gap-2"><dt>Latitude</dt><dd className="font-mono">{selected.latitude.toFixed(6)}</dd></div><div className="flex justify-between gap-2"><dt>Longitude</dt><dd className="font-mono">{selected.longitude.toFixed(6)}</dd></div></dl>
-      </div>
+      </div>}
     </div>}
     {placesAttribution && places.length === 0 && <p className="places-attribution mt-3">Dados: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></p>}
     <p className="mt-4 text-[11px] text-[#85867e]">Mapa © <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></p>

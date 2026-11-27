@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { ApiError, authApi, type AISearchResult, type GeocodeResult, type LoginCredentials, type NearbyPlacesResponse, type PlaceCategory, type PublicUser } from '../lib/api'
+import { ApiError, authApi, type AISearchResult, type GeocodeResult, type LoginCredentials, type NearbyPlace, type NearbyPlacesResponse, type PlaceCategory, type PlacePhoto, type PlaceRoute, type RouteMode, type PublicUser } from '../lib/api'
 
 interface AuthContextValue {
   user: PublicUser | null
@@ -14,6 +14,8 @@ interface AuthContextValue {
   logout: () => void
   searchLocations: (query: string) => Promise<GeocodeResult[]>
   searchNearby: (latitude: number, longitude: number, category: PlaceCategory, radius: number) => Promise<NearbyPlacesResponse>
+  placePhotos: (place: Pick<NearbyPlace, 'name' | 'address' | 'latitude' | 'longitude'>) => Promise<PlacePhoto[]>
+  route: (origin: { latitude: number; longitude: number }, destination: { latitude: number; longitude: number }, mode: RouteMode) => Promise<PlaceRoute>
   aiSearch: (message: string, location: { latitude: number; longitude: number } | null) => Promise<AISearchResult>
 }
 
@@ -55,14 +57,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return authApi.nearby(latitude, longitude, category, radius, accessToken)
   }, [accessToken])
 
+  const placePhotos = useCallback(async (place: Pick<NearbyPlace, 'name' | 'address' | 'latitude' | 'longitude'>) => {
+    if (!accessToken) throw new ApiError('Entre novamente para carregar as fotos.', 401)
+    const response = await authApi.placePhotos(place, accessToken)
+    return response.photos
+  }, [accessToken])
+
+  const route = useCallback(async (origin: { latitude: number; longitude: number }, destination: { latitude: number; longitude: number }, mode: RouteMode) => {
+    if (!accessToken) throw new ApiError('Entre novamente para calcular a rota.', 401)
+    return authApi.route(origin, destination, mode, accessToken)
+  }, [accessToken])
+
   const aiSearch = useCallback(async (message: string, location: { latitude: number; longitude: number } | null) => {
     if (!accessToken) throw new ApiError('Entre novamente para usar a busca por IA.', 401)
     return authApi.aiSearch(message, location, accessToken)
   }, [accessToken])
 
   const value = useMemo(
-    () => ({ user: accessToken ? user : null, login, logout, searchLocations, searchNearby, aiSearch }),
-    [accessToken, user, login, logout, searchLocations, searchNearby, aiSearch],
+    () => ({ user: accessToken ? user : null, login, logout, searchLocations, searchNearby, placePhotos, route, aiSearch }),
+    [accessToken, user, login, logout, searchLocations, searchNearby, placePhotos, route, aiSearch],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

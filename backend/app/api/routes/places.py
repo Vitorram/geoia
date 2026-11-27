@@ -6,10 +6,37 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.dependencies import get_current_user
 from app.models.user import User
-from app.schemas.place import NearbyPlacesRequest, NearbyPlacesResponse
+from app.schemas.place import (
+    NearbyPlacesRequest, NearbyPlacesResponse, PlacePhotoLookupRequest, PlacePhotosResponse,
+    PlaceRouteRequest, PlaceRouteResponse,
+)
+from app.services.place_photos import find_place_photos
+from app.services.routing import RouteUnavailable, get_routing_provider
 from app.services.places import PlacesDatasetEmpty, PlacesRateLimited, PlacesTimeout, PlacesUnavailable, get_places_provider
 
 router = APIRouter(prefix="/places", tags=["places"])
+
+
+@router.post("/photos", response_model=PlacePhotosResponse)
+async def place_photos(
+    payload: PlacePhotoLookupRequest,
+    _current_user: User = Depends(get_current_user),
+) -> PlacePhotosResponse:
+    return PlacePhotosResponse(photos=await find_place_photos(payload))
+
+
+@router.post("/route", response_model=PlaceRouteResponse)
+async def place_route(
+    payload: PlaceRouteRequest,
+    _current_user: User = Depends(get_current_user),
+) -> PlaceRouteResponse:
+    try:
+        return await get_routing_provider().route(payload)
+    except RouteUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Não foi possível calcular uma rota para esse local agora.",
+        ) from None
 
 
 @router.get("/nearby", response_model=NearbyPlacesResponse)

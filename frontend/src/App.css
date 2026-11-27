@@ -29,6 +29,7 @@
 .nearby-section { margin-top: 18px; border: 0; padding-top: 0; }
 .nearby-form { display: grid; gap: 14px; }
 .nearby-category-field { grid-column: 1 / -1; }
+.route-mode-field { grid-column: 1 / -1; max-width: 220px; }
 .category-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 1px 8px; scrollbar-width: thin; }
 .category-chip { flex: 0 0 auto; min-height: 40px; border: 1px solid #e4e6dc; border-radius: 999px; background: #fff; padding: 0 15px; color: #5d5f56; font-size: 12px; font-weight: 550; transition: background .18s,border-color .18s,color .18s,transform .18s; }
 .category-chip:hover { transform: translateY(-1px); border-color: #bacb92; }
@@ -441,4 +442,50 @@
  .map-context-badge small { display: none; }
  .map-action-toolbar { right: 9px; }
  .map-action-toolbar button { min-height: 30px; gap: 4px; padding: 0 6px; font-size: 9px; }
+}
+
+/* Nearby results: one scroll area, compact cards, and opt-in place details. */
+.places-map-layout--results { grid-template-areas: "map" "results"; }
+.places-results-panel { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.places-results-heading { position: sticky; top: 0; z-index: 2; background: #fff; }
+.places-result-list { max-height: none; overflow: visible; padding: 10px; gap: 8px; }
+.places-result-card { border-radius: 15px; }
+.places-result-select { display: flex; min-height: 82px; align-items: center; gap: 12px; padding: 11px 12px; border: 0; background: transparent; }
+.place-route-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 12px 10px; }
+.place-route-button { display: inline-flex; min-height: 36px; align-items: center; gap: 7px; border: 1px solid #1b1d18; border-radius: 10px; background: #1b1d18; padding: 0 13px; color: #fff; font-size: 11px; font-weight: 650; transition: background .16s,border-color .16s,transform .16s; }
+.place-route-button:hover:not(:disabled) { transform: translateY(-1px); border-color: #40561d; background: #40561d; }
+.place-route-button:focus-visible { outline: 3px solid #9cae6e88; outline-offset: 2px; }
+.place-route-button:disabled { cursor: wait; opacity: .65; }
+.place-route-summary { color: #4e5f31; font-size: 10px; font-weight: 650; }
+.route-map-attribution { position: absolute; z-index: 650; bottom: 12px; left: 12px; max-width: calc(100% - 70px); border: 1px solid #e5e8dc; border-radius: 8px; background: #fffffff2; padding: 6px 9px; color: #56584f; font-size: 9px; box-shadow: 0 3px 12px #25291b18; }
+.places-result-select:focus-visible,.place-gallery-thumb:focus-visible,.place-details-disclosure summary:focus-visible { outline: 3px solid #9cae6e88; outline-offset: -3px; }
+.places-result-select .place-media--thumb { width: 52px; min-width: 52px; height: 52px; aspect-ratio: auto; border-radius: 14px; }
+.places-result-select .place-placeholder-icon { width: 34px; height: 34px; border-radius: 12px; }
+.places-result-copy { gap: 5px; padding: 0; }
+.places-result-name { white-space: normal; }
+.places-result-map-action { display: inline-flex; align-items: center; gap: 5px; color: #536c24; font-size: 10px; font-weight: 650; }
+.place-details-disclosure { border-top: 1px solid #f0f1ec; padding: 0 12px; }
+.place-details-disclosure summary { width: fit-content; cursor: pointer; padding: 9px 0 10px; color: #686f58; font-size: 10px; font-weight: 650; }
+.place-details-disclosure summary:hover { color: #40561d; }
+.place-detail-panel { gap: 9px; overflow: visible; border-top: 0; padding: 0 0 12px; }
+.place-media--large { min-height: 150px; max-height: 220px; border-radius: 13px; }
+.places-attribution { flex: 0 0 auto; margin: 0; border-top: 1px solid #eceee7; }
+
+@media (min-width:760px) {
+  .places-map-layout--results { grid-template-columns: minmax(290px,.72fr) minmax(0,1.28fr); grid-template-rows: minmax(420px,1fr); grid-template-areas: "results map"; align-items: stretch; }
+  .places-map-layout--results .places-results-panel,.places-map-layout--results .places-map { height: min(600px,78vh); min-height: 420px; max-height: min(600px,78vh); }
+  .places-map-layout--results .places-map { grid-row: auto; }
+  .places-map-layout--results .places-result-list { flex: 0 0 auto; }
+}
+
+@media (max-width:759px) {
+  .places-results-panel { max-height: none; overflow: visible; }
+  .places-results-heading { position: static; }
+  .places-result-list { max-height: none; overflow: visible; }
+}
+
+@media (max-width:520px) {
+  .places-result-select { gap: 10px; padding: 10px; }
+  .places-result-select .place-media--thumb { width: 46px; min-width: 46px; height: 46px; }
+  .places-result-copy { gap: 4px; }
 }

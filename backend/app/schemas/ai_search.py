@@ -35,3 +35,4 @@ class AISearchResponse(BaseModel):
     results: list[NearbyPlace]
     message: str
     attribution: str | None = None
+    search_label: str | None = None
