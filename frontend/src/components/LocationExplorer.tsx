@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { MapContainer, Marker, Polyline, Popup, ScaleControl, TileLayer, Tooltip, ZoomControl, useMap } from 'react-leaflet'
 import L from 'leaflet'
-import { LoaderCircle, MapPin, Search, LocateFixed, Store, Sparkles, Pizza, Utensils, Coffee, Pill, ShoppingBasket, MapPinned, Maximize2, Navigation } from 'lucide-react'
+import { LoaderCircle, MapPin, Search, LocateFixed, Store, Sparkles, Pizza, Utensils, Coffee, Pill, ShoppingBasket, MapPinned, Maximize2, Navigation, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import type { GeocodeResult, NearbyPlace, PlaceCategory, PlaceRoute, RouteMode } from '../lib/api'
 import { useSelectedLocation } from '../locations/LocationContext'
@@ -183,10 +183,8 @@ function PlaceDetails({ place }: { place: NearbyPlace }) {
     <div className="place-detail-meta">
       <span>{categoryLabel(place.category)}</span>
       {place.address && <span>{place.address}</span>}
-      {currentPhoto && <span>CrÃ©dito: {currentPhoto.author_attributions?.length ? currentPhoto.author_attributions.map((author, index) => <span key={`${author.name}-${index}`}>{index > 0 && ', '}{author.url ? <a href={author.url} target="_blank" rel="noreferrer">{author.name}</a> : author.name}</span>) : currentPhoto.attribution}{currentPhoto.license ? ` Â· ${currentPhoto.license}` : ''}{currentPhoto.google_maps_url && <> Â· <a href={currentPhoto.google_maps_url} target="_blank" rel="noreferrer">Ver no Google Maps</a></>}</span>}
       {loadingPhotos && <span role="status">Buscando fotos...</span>}
       {!loadingPhotos && photos.length === 0 && <span>Foto indisponÃ­vel para este local.</span>}
-      {currentPhoto && <span>Crédito: {currentPhoto.attribution}{currentPhoto.license ? ` · ${currentPhoto.license}` : ''}</span>}
     </div>
     {photos.length > 1 && <div className="place-gallery-strip" role="group" aria-label={`Galeria de fotos de ${title}`}>
       {photos.map((photo, index) => <button key={`${photo.url}-${index}`} type="button" className={`place-gallery-thumb${activePhoto === index ? ' place-gallery-thumb-active' : ''}`} aria-label={`Mostrar foto ${index + 1} de ${title}`} aria-pressed={activePhoto === index} onClick={() => setActivePhoto(index)}>
@@ -223,7 +221,6 @@ export function LocationExplorer() {
   const [placesError, setPlacesError] = useState('')
   const [placesLoading, setPlacesLoading] = useState(false)
   const [activePlaceId, setActivePlaceId] = useState<string | null>(null)
-  const [openPlaceDetailsId, setOpenPlaceDetailsId] = useState<string | null>(null)
   const [routeMode, setRouteMode] = useState<RouteMode>('driving')
   const [selectedRoute, setSelectedRoute] = useState<{ placeId: string; route: PlaceRoute } | null>(null)
   const [routingPlaceId, setRoutingPlaceId] = useState<string | null>(null)
@@ -238,6 +235,10 @@ export function LocationExplorer() {
   const mapPlaces = places
   const activePlace = mapPlaces.find(place => place.osm_id === activePlaceId)
   const handleMapReady = useCallback((actions: MapCameraActions) => setMapActions(actions), [])
+  useEffect(() => {
+    if (!activePlaceId || !window.matchMedia('(max-width: 1023px)').matches) return
+    document.querySelector<HTMLElement>('.place-focus-panel')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }, [activePlaceId])
   const selectPlaceOnMap = (placeId: string) => {
     if (selectedRoute?.placeId !== placeId) setSelectedRoute(null)
     setActivePlaceId(placeId)
@@ -379,8 +380,8 @@ export function LocationExplorer() {
         {results.map((result,index)=><li key={`${result.latitude}:${result.longitude}:${index}`}><button type="button" className="w-full px-4 py-3 text-left transition hover:bg-[#f6f7f2]" onClick={()=>{setSelected({...result,source:'search'});setResults([]);setPlaces([]);setPlacesAttribution(null);setActivePlaceId(null)}}><span className="block text-sm font-semibold text-[#252620]">{result.name}</span><span className="mt-1 block text-xs text-[#77796f]">{result.formatted_address}</span></button></li>)}
     </ul>}
     <section className="nearby-section mt-6 border-t border-[#e7e8e1] pt-5" aria-labelledby="nearby-title">
-      <div className="mb-5 rounded-xl border border-[#e7e8e1] bg-[#fafaf8] p-4">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-[#252620]"><Sparkles size={16} className="text-[#829F34]"/>Buscar com IA</h3>
+      <details className="ai-search-disclosure mb-4">
+        <summary><Sparkles size={15} aria-hidden="true"/> Busca inteligente <span>Opcional</span></summary>
         <form onSubmit={runAiSearch} className="ai-search-form mt-3">
           <label className="sr-only" htmlFor="ai-place-query">Descreva o que procura</label>
           <input id="ai-place-query" value={aiPrompt} onChange={event=>setAiPrompt(event.target.value)} maxLength={1000} placeholder="Ex.: uma farmácia a até 2 km" className="min-w-0 flex-1 rounded-lg border border-[#dedfd8] bg-white px-3 py-2 text-sm"/>
@@ -389,53 +390,52 @@ export function LocationExplorer() {
         {!selected && <p className="mt-2 text-xs text-[#77796f]">Selecione uma localização ou use sua posição para receber resultados.</p>}
         {aiError && <p role="alert" className="form-alert mt-3">{aiError}</p>}
         {aiMessage && <p role="status" className="mt-3 text-sm text-[#55574e]">{aiMessage}</p>}
-      </div>
+      </details>
       <div className="mb-4"><h3 id="nearby-title" className="flex items-center gap-2 text-base font-semibold text-[#252620]"><Store size={17} className="text-[#829F34]"/>Encontrar lugares próximos</h3><p className="mt-1 text-xs text-[#77796f]">Busque estabelecimentos mapeados perto da localização selecionada.</p></div>
       <form onSubmit={findNearby} className="nearby-form">
         <div className="nearby-field nearby-category-field"><span>Escolha um tipo</span><div className="category-chips" role="group" aria-label="Categoria de estabelecimento">{categories.map(item=><button key={item.value} type="button" aria-pressed={category===item.value} onClick={()=>setCategory(item.value)} className={`category-chip${category===item.value?' category-chip-active':''}`}>{item.label}</button>)}</div></div>
-        <label className="nearby-field route-mode-field"><span>Como vai?</span><select value={routeMode} onChange={event=>{setRouteMode(event.target.value as RouteMode);setSelectedRoute(null);setMapCameraMode('place')}}><option value="driving">De carro</option><option value="walking">A pÃ©</option><option value="cycling">De bicicleta</option></select></label>
         <label className="nearby-field"><span>Distância</span><select value={radius} onChange={event=>setRadius(Number(event.target.value))}><option value={1000}>1 km</option><option value={2000}>2 km</option><option value={3000}>3 km</option><option value={5000}>5 km</option></select></label>
         <button className="button-primary nearby-submit" type="submit" disabled={placesLoading || !selected}>{placesLoading ? <LoaderCircle className="animate-spin" size={17}/> : <Search size={17}/>} Buscar lugares</button>
       </form>
       {!selected && <p className="mt-3 text-xs text-[#85867e]">Selecione uma localização acima para habilitar a busca.</p>}
       {placesError && <p role="alert" className="form-alert mt-4">{placesError}</p>}
-      {routeError && <p role="alert" className="form-alert mt-4">{routeError}</p>}
     </section>
     {selected && <div id="selected-location-map" className={`places-map-layout mt-5${places.length ? ' places-map-layout--results' : ''}`}>
       {places.length > 0 && <aside className="places-results-panel" aria-label="Resultados de estabelecimentos">
-        <div className="places-results-heading">
-          <div>
-            <p className="places-results-eyebrow">Perto de você</p>
-            <h3>Resultados <span>{places.length}</span></h3>
+        {activePlace ? <section className="place-focus-panel" aria-label={`Detalhes de ${activePlace.name || 'estabelecimento'}`}>
+          <div className="place-focus-topbar"><span>LOCAL SELECIONADO</span><button type="button" onClick={() => { setActivePlaceId(null); setSelectedRoute(null); setRouteError(''); setMapCameraMode('results') }} aria-label="Fechar detalhes e voltar aos resultados" title="Voltar aos resultados"><X size={17}/></button></div>
+          <PlaceDetails key={activePlace.osm_id} place={activePlace}/>
+          <label className="nearby-field place-focus-mode"><span>Como vai?</span><select value={routeMode} onChange={event => { setRouteMode(event.target.value as RouteMode); setSelectedRoute(null); setRouteError('') }}><option value="driving">De carro</option><option value="walking">A p&eacute;</option><option value="cycling">De bicicleta</option></select></label>
+          <button type="button" className="place-route-button place-focus-route" disabled={routingPlaceId !== null} onClick={() => void traceRoute(activePlace)}>
+            {routingPlaceId === activePlace.osm_id ? <LoaderCircle size={15} className="animate-spin"/> : <Navigation size={15}/>}
+            {routingPlaceId === activePlace.osm_id ? 'Calculando rota...' : 'Tra\u00e7ar rota'}
+          </button>
+          {selectedRoute?.placeId === activePlace.osm_id && <p className="place-route-summary" role="status">{formatRouteDuration(selectedRoute.route.duration_s)} {routeModeLabels[routeMode]} &middot; {formatDistance(Math.round(selectedRoute.route.distance_m))}</p>}
+          {routeError && <p role="alert" className="form-alert">{routeError}</p>}
+        </section> : <>
+          <div className="places-results-heading">
+            <div>
+              <p className="places-results-eyebrow">Perto de voc&ecirc;</p>
+              <h3>Resultados <span>{places.length}</span></h3>
+            </div>
+            <span className="places-category-tag">{placesSearchLabel ?? categories.find(item=>item.value===places[0].category)?.label}</span>
           </div>
-          <span className="places-category-tag">{placesSearchLabel ?? categories.find(item=>item.value===places[0].category)?.label}</span>
-        </div>
-        <ul className="places-result-list" aria-label="Estabelecimentos próximos">
-          {places.map(place=><li key={place.osm_id}>
-            <article className={`places-result-card${activePlaceId===place.osm_id?' places-result-card-active':''}`}>
-              <button type="button" aria-pressed={activePlaceId===place.osm_id} aria-label={`Selecionar ${place.name || 'estabelecimento sem nome'} no mapa`} className="places-result-select" onClick={()=>selectPlaceOnMap(place.osm_id)}>
-                <PlaceMedia photo={verifiedPhotos(place)[0]} category={place.category} alt={`Foto de ${place.name || 'estabelecimento'}`} size="thumb"/>
-                <span className="places-result-copy">
-                  <span className="places-result-topline"><span className="places-result-name">{place.name || 'Estabelecimento sem nome'}</span><span className="places-result-distance">{formatDistance(place.distance_m)}</span></span>
-                  <span className="places-result-category"><CategorySymbol category={place.category} size={14}/>{placesSearchLabel ?? categoryLabel(place.category)}</span>
-                  {place.address && <span className="places-result-address">{place.address}</span>}
-                  <span className="places-result-map-action"><MapPinned size={13} aria-hidden="true"/>Ver no mapa</span>
-                </span>
-              </button>
-              <div className="place-route-control">
-                <button type="button" className="place-route-button" disabled={!selected || routingPlaceId !== null} onClick={()=>void traceRoute(place)}>
-                  {routingPlaceId===place.osm_id ? <LoaderCircle size={14} className="animate-spin"/> : <Navigation size={14}/>}
-                  {routingPlaceId===place.osm_id ? 'Calculando rota...' : 'TraÃ§ar rota'}
+          <ul className="places-result-list" aria-label="Estabelecimentos pr&oacute;ximos">
+            {places.map(place=><li key={place.osm_id}>
+              <article className={`places-result-card${activePlaceId===place.osm_id?' places-result-card-active':''}`}>
+                <button type="button" aria-pressed={activePlaceId===place.osm_id} aria-label={`Ver detalhes de ${place.name || 'estabelecimento sem nome'}`} className="places-result-select" onClick={()=>selectPlaceOnMap(place.osm_id)}>
+                  <PlaceMedia photo={verifiedPhotos(place)[0]} category={place.category} alt={`Foto de ${place.name || 'estabelecimento'}`} size="thumb"/>
+                  <span className="places-result-copy">
+                    <span className="places-result-topline"><span className="places-result-name">{place.name || 'Estabelecimento sem nome'}</span><span className="places-result-distance">{formatDistance(place.distance_m)}</span></span>
+                    <span className="places-result-category"><CategorySymbol category={place.category} size={14}/>{placesSearchLabel ?? categoryLabel(place.category)}</span>
+                    {place.address && <span className="places-result-address">{place.address}</span>}
+                    <span className="places-result-map-action"><MapPinned size={13} aria-hidden="true"/>Ver detalhes e mapa</span>
+                  </span>
                 </button>
-                {selectedRoute?.placeId===place.osm_id && <span className="place-route-summary" role="status">{formatRouteDuration(selectedRoute.route.duration_s)} {routeModeLabels[routeMode]} Â· {formatDistance(Math.round(selectedRoute.route.distance_m))}</span>}
-              </div>
-              <details className="place-details-disclosure" name="place-details" onToggle={event=>setOpenPlaceDetailsId(event.currentTarget.open ? place.osm_id : null)}>
-                <summary>Detalhes e fotos</summary>
-                {openPlaceDetailsId===place.osm_id && <PlaceDetails key={place.osm_id} place={place}/>}
-              </details>
-            </article>
-          </li>)}
-        </ul>
+              </article>
+            </li>)}
+          </ul>
+        </>}
         {placesAttribution && <p className="places-attribution">Dados: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></p>}
       </aside>}
       <div className="geo-map places-map">

@@ -624,3 +624,85 @@
   .explorer-map-empty { min-height: 310px; }
   .explorer-map-empty-center { margin: 12px; padding: 17px; }
 }
+
+/* Restore the compact left navigation on desktop. */
+@media (min-width: 1024px) {
+  .geo-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 1001; display: flex; width: 252px; height: auto; flex-direction: column; align-items: stretch; padding: 30px 20px 18px; border: 0; background: #11120f; color: #fff; }
+  .geo-sidebar > img { width: 142px; }
+  .sidebar-caption { display: block; margin: 44px 12px 12px; }
+  .sidebar-links { display: grid; gap: 7px; margin: 0; }
+  .sidebar-link { min-height: 46px; justify-content: flex-start; border-radius: 14px; padding: 0 13px; color: #a7a89f; font-size: 13px; }
+  .sidebar-link:hover { background: #ffffff0b; color: #fff; }
+  .sidebar-link-active { background: #d8f56a17; color: #d8f56a; }
+  .sidebar-bottom { display: block; margin-top: auto; margin-left: 0; }
+  .sidebar-security { display: flex; }
+  .sidebar-bottom > p { display: block; }
+  .sidebar-profile { gap: 10px; border-top: 1px solid #ffffff17; padding-top: 16px; }
+  .sidebar-avatar { background: #d8f56a; color: #20231a; }
+  .sidebar-user strong { color: #f6f7f3; }
+  .sidebar-user small { color: #85867e; }
+  .sidebar-profile button { color: #aaa; }
+  .sidebar-profile button:hover { background: #ffffff12; color: white; }
+  .geo-main-column { margin-left: 252px; }
+  .geo-topbar { display: flex; }
+  .geo-main-content { max-width: 1500px; padding: 30px clamp(20px,3vw,44px) 48px; }
+}
+
+/* Keep advanced search tucked away until requested. */
+.ai-search-disclosure { border: 1px solid #e7e8e1; border-radius: 13px; background: #fff; padding: 0 12px; }
+.ai-search-disclosure summary { display: flex; min-height: 42px; align-items: center; gap: 8px; cursor: pointer; color: #53574a; font-size: 12px; font-weight: 600; list-style: none; }
+.ai-search-disclosure summary::-webkit-details-marker { display: none; }
+.ai-search-disclosure summary svg { color: #829f34; }
+.ai-search-disclosure summary span { margin-left: auto; color: #93958b; font-size: 10px; font-weight: 500; }
+.ai-search-disclosure[open] { padding-bottom: 12px; }
+.ai-search-disclosure .ai-search-form { margin-top: 0; }
+.nearby-section > div:nth-of-type(2) { margin-bottom: 11px; }
+
+/* A selected result becomes a focused detail card with a clear way back. */
+.place-focus-panel { display: grid; min-width: 0; gap: 13px; padding: 12px; }
+.place-focus-topbar { display: flex; align-items: center; justify-content: space-between; color: #85867e; font-size: 9px; font-weight: 750; letter-spacing: .14em; }
+.place-focus-topbar button { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #e7e8e1; border-radius: 50%; background: #fff; color: #4f5149; cursor: pointer; transition: background .16s,border-color .16s; }
+.place-focus-topbar button:hover { border-color: #cbd7ac; background: #f4f7ed; }
+.place-focus-panel .place-detail-panel { padding: 0; }
+.place-focus-panel .place-detail-heading h4 { font-size: 17px; }
+.place-focus-panel .place-media--large { min-height: 180px; max-height: 250px; border-radius: 14px; }
+.place-focus-mode { margin-top: 2px; }
+.place-focus-mode select { height: 42px; }
+.place-focus-route { width: 100%; min-height: 43px; justify-content: center; border-radius: 11px; }
+.place-focus-panel .place-route-summary { margin: -5px 0 0; }
+.place-focus-panel .form-alert { margin: 0; }
+
+@media (min-width: 1024px) {
+  .places-results-panel:has(.place-focus-panel) { max-height: min(74vh, 760px); }
+  .place-focus-panel { gap: 14px; padding: 14px; }
+}
+@media (max-width: 1023px) {
+  .location-explorer-shell > div:first-child { display: none; }
+  .nearby-section { margin-top: 14px; }
+  .places-map-layout { margin-top: 14px; }
+  .places-map { height: min(52vh, 420px); min-height: 300px; border-radius: 17px; }
+  .places-results-panel:has(.place-focus-panel) { max-height: none; }
+  .place-focus-panel { border-radius: 15px; padding: 12px; }
+  .place-focus-panel .place-media--large { max-height: 210px; }
+  .mobile-dock { bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 520px) {
+  .geo-main-content { padding: 17px 12px 94px; }
+  .explore-page-heading { gap: 5px; }
+  .explore-page-heading h1 { font-size: 25px; }
+  .explore-page-heading > span { max-width: 34ch; font-size: 12px; line-height: 1.45; }
+  .location-explorer-shell { padding: 13px; border-radius: 17px; }
+  .location-search-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .location-search-form .field-wrap { grid-column: 1 / -1; }
+  .location-search-form button { min-height: 42px; padding: 0 8px; font-size: 11px; }
+  .nearby-section { padding-top: 12px; }
+  .nearby-section > div:nth-of-type(2) h3 { font-size: 14px; }
+  .category-chips { gap: 6px; }
+  .category-chip { min-height: 35px; padding: 0 11px; font-size: 11px; }
+  .places-map { height: 340px; min-height: 300px; }
+  .places-results-panel { border-radius: 16px; }
+  .places-results-heading { padding: 12px; }
+  .places-result-list { padding: 7px; }
+  .place-focus-panel .place-media--large { min-height: 170px; max-height: 195px; }
+  .place-detail-meta { font-size: 10px; }
+}
