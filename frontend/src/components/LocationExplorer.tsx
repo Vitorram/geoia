@@ -463,6 +463,11 @@ export function LocationExplorer() {
         <dl className="mt-5 space-y-2 text-xs text-[#55574e]"><div className="flex justify-between gap-2"><dt>Latitude</dt><dd className="font-mono">{selected.latitude.toFixed(6)}</dd></div><div className="flex justify-between gap-2"><dt>Longitude</dt><dd className="font-mono">{selected.longitude.toFixed(6)}</dd></div></dl>
       </div>}
     </div>}
+    {!selected && <div className="explorer-map-empty" aria-label="O mapa aparecerá após escolher uma localização">
+      <div className="explorer-map-road explorer-map-road-a"/><div className="explorer-map-road explorer-map-road-b"/><div className="explorer-map-road explorer-map-road-c"/>
+      <div className="explorer-map-empty-center"><span><MapPin size={21}/></span><strong>Seu próximo lugar começa aqui</strong><small>Pesquise um endereço ou use sua localização.</small></div>
+      <span className="explorer-map-label explorer-map-label-a">CENTRO</span><span className="explorer-map-label explorer-map-label-b">PERTO DE VOCÊ</span>
+    </div>}
     {placesAttribution && places.length === 0 && <p className="places-attribution mt-3">Dados: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></p>}
     <p className="mt-4 text-[11px] text-[#85867e]">Mapa © <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></p>
   </section>

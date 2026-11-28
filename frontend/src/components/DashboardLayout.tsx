@@ -16,7 +16,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
 
   return <div className="geo-app-shell min-h-screen bg-[#f6f7f3] text-[#191a16]">
     <aside className="geo-sidebar" aria-label="Barra lateral">
-      <BrandMark onDark />
+      <BrandMark />
       <p className="sidebar-caption">SEU ESPAÇO</p>
       <nav aria-label="Navegação principal" className="sidebar-links">
         {navItems.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `sidebar-link${isActive ? ' sidebar-link-active' : ''}`}>
